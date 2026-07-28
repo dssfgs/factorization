@@ -4,6 +4,7 @@ import {buildParts} from './engine/steps.js';
 import {ALL,ZONES} from './data/levels.js';
 import * as ST from './state.js';
 import * as TL from './telemetry.js';
+import {sfx,isOn as sndOn,toggle as sndToggle,unlock as sndUnlock} from './audio.js';
 
 const $=id=>document.getElementById(id);
 const rndf=()=>Math.random();
@@ -21,6 +22,7 @@ function renderMap(){
   let h='<div class="maphead"><div class="mt">因式分解訓練場</div>'+
         '<div class="ms">總星數 '+ST.totalStars()+' / 42'+
         (TL.configured()?'　·　'+TL.cfg.student:'')+'</div>'+
+        '<button id="sndbtn" class="cfgbtn snd">'+(sndOn()?'♪':'♪̸')+'</button>'+
         '<button id="cfgbtn" class="cfgbtn">設定</button>'+
         (pend?'<div class="pend">尚有 '+pend+' 筆紀錄未上傳，連線後會自動送出</div>':'')+
         '</div>'+
@@ -41,6 +43,7 @@ function renderMap(){
   $('screen').innerHTML=h;
   $('screen').querySelectorAll('.lv:not(.lock)').forEach(b=>b.onclick=()=>startLevel(+b.dataset.i));
   const cb=$('cfgbtn');if(cb)cb.onclick=renderCfg;
+  const sb=$('sndbtn');if(sb)sb.onclick=()=>{sndToggle();sb.textContent=sndOn()?'♪':'♪̸';};
   const cl=$('cfglink');if(cl)cl.onclick=renderWelcome;
   if(pend)TL.flush().then(r=>{if(r&&r.ok)renderMap();});
 }
@@ -91,6 +94,7 @@ function renderPart(){
 
 function showHint(){
   if(usedHint)return;usedHint=true;
+  sfx.hint();
   $('hb').innerHTML='<div class="hint"><b>提示</b><br>'+parts[pi].hint+'</div>';
   $('hint').style.display='none';
 }
@@ -106,7 +110,9 @@ function pick(i,btn){
   if(o.ok){
     $('screen').dataset.done='1';
     logPick(p,o,true);
+    sfx.right();
     btn.classList.add('ok');
+    burst(btn);
     $('fb').className='fb ok';$('fb').innerHTML='✓ 答對了！';
     if(p.boss)hurt=3;
     setTimeout(()=>{
@@ -116,7 +122,9 @@ function pick(i,btn){
     },900);
   }else{
     logPick(p,o,false);
+    if(p.boss)sfx.hit();else sfx.wrong();
     btn.classList.add('bad');btn.disabled=true;
+    const sc=$('screen');sc.classList.add('shake');setTimeout(()=>sc.classList.remove('shake'),320);
     wrong++;partWrong++;if(p.boss)hurt=Math.min(2,hurt+1);
     $('fb').className='fb bad';
     $('fb').innerHTML='✗ 再想想。'+(o.why?WHY[o.why]||'':'把答案乘開對照原式。');
@@ -124,6 +132,28 @@ function pick(i,btn){
   }
 }
 
+function burst(el){
+  const r=el.getBoundingClientRect();
+  for(let i=0;i<10;i++){
+    const d=document.createElement('i');d.className='spark';
+    d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';
+    d.style.setProperty('--dx',(Math.random()*140-70)+'px');
+    d.style.setProperty('--dy',(-Math.random()*90-25)+'px');
+    document.body.appendChild(d);setTimeout(()=>d.remove(),700);
+  }
+}
+function confetti(n){
+  if(!n)return;
+  const cols=['#f5852a','#1f9d55','#1c4787','#e0483f','#6b4fb8'];
+  for(let i=0;i<n*16;i++){
+    const d=document.createElement('i');d.className='conf';
+    d.style.left=(Math.random()*100)+'vw';
+    d.style.background=cols[i%cols.length];
+    d.style.animationDelay=(Math.random()*.5)+'s';
+    d.style.animationDuration=(1.6+Math.random()*1.1)+'s';
+    document.body.appendChild(d);setTimeout(()=>d.remove(),3200);
+  }
+}
 const ERRNAME={sign:'符號錯',coef:'係數錯',const:'常數項錯',incomplete:'未完全分解'};
 function logPick(p,o,ok){
   TL.logAttempt({level:L.id,levelName:L.name,family:(q&&q.family)||('warm-'+L.warm),
@@ -139,13 +169,21 @@ function finish(){
   ST.setStar(L.id,s);
   TL.logSession({level:L.id,levelName:L.name,stars:s,wrong:wrong,hint:usedHint,
     sec:Math.round((Date.now()-tLevel)/1000),first:first});
+  if(first)setTimeout(()=>sfx.unlock(),420+s*380+700);
   $('screen').className='screen done';
+  sfx.clear();
   $('screen').innerHTML='<div class="clear"><div class="ct">關卡完成</div>'+
-    '<div class="cs">'+starHtml(s)+'</div>'+
+    '<div class="cs" id="csrow">'+starHtml(0)+'</div>'+
     '<div class="cd">答錯 '+wrong+' 次'+(usedHint?'，用了提示':'')+'</div>'+
     (q?'<div class="ans">完整答案<br><b>'+q.question+' = '+q.answer.replace(/\^(\d)/g,'<sup>$1</sup>')+'</b></div>':'')+
     '<button id="again" class="btn ghost">再玩一次</button>'+
     '<button id="tomap" class="btn primary">回到地圖</button></div>';
+  const row=$('csrow');
+  for(let i=0;i<s;i++)setTimeout(()=>{
+    const el=row.children[i];el.classList.add('on','pop');sfx.star(i);
+  },420+i*380);
+  if(s<3)setTimeout(()=>sfx.fail(),420+s*380+200);
+  confetti(s);
   $('again').onclick=()=>startLevel(ALL.indexOf(L));
   $('tomap').onclick=renderMap;
 }
@@ -167,7 +205,7 @@ function renderWelcome(){
     if(!v){$('wStu').focus();return;}
     TL.cfg.student=v;TL.cfg.klass=TL.guessClass(v);TL.saveCfg();renderMap();
   };
-  $('wgo').onclick=go;
+  $('wgo').onclick=()=>{sndUnlock();sfx.tap();go();};
   $('wStu').onkeydown=e=>{if(e.key==='Enter')go();};
   $('wskip').onclick=()=>{TL.cfg.on=false;TL.saveCfg();renderMap();};
   setTimeout(()=>$('wStu').focus(),200);

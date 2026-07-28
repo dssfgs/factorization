@@ -94,3 +94,52 @@ sup{font-size:.62em;vertical-align:super}
 .fi.big{font-size:26px;text-align:center;letter-spacing:3px;padding:16px;
  font-family:"Times New Roman",Georgia,serif}
 .fh{font-size:12px;color:var(--muted);line-height:1.6;margin-top:9px}
+
+/* ===== M4 像素風與動畫 ===== */
+.snd{right:70px !important;font-size:15px !important;min-width:38px}
+
+/* 像素邊框感：以硬陰影取代柔和陰影 */
+.card,.opt,.lv,.clear{box-shadow:0 3px 0 rgba(18,48,92,.13)}
+.opt{transition:transform .09s,border-color .12s,background .12s}
+.opt:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(18,48,92,.13)}
+.btn{box-shadow:0 3px 0 rgba(0,0,0,.16)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.16)}
+
+/* 關卡按鈕：解鎖時的呼吸提示 */
+.lv:not(.lock){position:relative;overflow:hidden}
+.lv.exam:not(.lock){background:linear-gradient(135deg,#fff 60%,#f3edff)}
+
+/* 答對火花 */
+.spark{position:fixed;width:7px;height:7px;background:var(--orange);border-radius:1px;
+ pointer-events:none;z-index:99;animation:sp .65s ease-out forwards}
+@keyframes sp{0%{transform:translate(0,0) scale(1);opacity:1}
+ 100%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+
+/* 過關彩帶 */
+.conf{position:fixed;top:-14px;width:8px;height:14px;pointer-events:none;z-index:98;
+ animation:cf linear forwards}
+@keyframes cf{0%{transform:translateY(0) rotate(0);opacity:1}
+ 100%{transform:translateY(105vh) rotate(680deg);opacity:.85}}
+
+/* 星星彈出 */
+.cs .st{display:inline-block;transition:color .2s}
+.cs .st.pop{animation:pp .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes pp{0%{transform:scale(0) rotate(-45deg)}60%{transform:scale(1.45) rotate(8deg)}
+ 100%{transform:scale(1) rotate(0)}}
+
+/* 答錯震動 */
+.shake{animation:sk .3s}
+@keyframes sk{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}
+ 60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+
+/* BOSS 血條受擊閃紅 */
+.boss{transition:box-shadow .2s}
+.hpin{box-shadow:0 0 9px rgba(245,133,42,.6)}
+
+/* 進度點推進 */
+.dot{transition:transform .25s,background .25s}
+
+@media (prefers-reduced-motion: reduce){
+  .spark,.conf{display:none}
+  .cs .st.pop,.shake{animation:none}
+}
