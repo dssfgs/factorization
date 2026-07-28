@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>因式分解訓練場 — M1 核心引擎</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">因式分解訓練場<span class="ver">M1 核心引擎</span></div>
+  <select id="famSel" aria-label="選擇題型"></select>
+</header>
+
+<main>
+  <section class="card">
+    <div class="meta"><span id="famTag" class="tag"></span><span id="seedTag" class="seed"></span></div>
+    <div class="qlabel">將下式因式分解</div>
+    <div id="question" class="question"></div>
+  </section>
+
+  <section class="card">
+    <div class="qlabel">你的答案</div>
+    <div id="answer" class="answer" contenteditable="true" spellcheck="false" inputmode="none"></div>
+    <div id="feedback" class="feedback"></div>
+    <div id="hintBox" class="hints"></div>
+  </section>
+
+  <section id="keypad" class="keypad"></section>
+
+  <section class="actions">
+    <button id="btnHint" class="btn ghost">提示</button>
+    <button id="btnCheck" class="btn primary">檢查答案</button>
+    <button id="btnNext" class="btn ghost">下一題</button>
+  </section>
+
+  <section class="card stats">
+    <div><b id="stCorrect">0</b><span>答對</span></div>
+    <div><b id="stCombo">0</b><span>連擊</span></div>
+    <div><b id="stHint">0</b><span>用提示</span></div>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
