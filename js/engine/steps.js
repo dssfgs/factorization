@@ -102,6 +102,19 @@ function methodOptions(fam,rnd){
 }
 
 // q 來自 generators/index.js
+// 考場模式：只問完整答案，一題一關，不給鋪墊
+export function buildExam(q,rnd,idx,total){
+  return {
+    tag:'第 '+idx+' / '+total+' 題',
+    kind:'mc',
+    exam:true,
+    prompt:'將下式<b>完全</b>因式分解',
+    body:q.question,
+    options:fullOptions(q.factors,rnd),
+    hint:'把每個選項乘開，逐一排除；也要檢查括號內有沒有漏提公因數'
+  };
+}
+
 export function buildParts(q,rnd){
   const fs=q.factors, parts=[];
 

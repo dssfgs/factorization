@@ -1,6 +1,6 @@
 import {generate,FAMILIES,FAMILY_NAME} from './generators/index.js';
 import {warmup} from './generators/warmup.js';
-import {buildParts} from './engine/steps.js';
+import {buildParts,buildExam} from './engine/steps.js';
 import {ALL,ZONES} from './data/levels.js';
 import * as ST from './state.js';
 import * as TL from './telemetry.js';
@@ -9,13 +9,31 @@ import {sfx,isOn as sndOn,toggle as sndToggle,unlock as sndUnlock} from './audio
 const $=id=>document.getElementById(id);
 const rndf=()=>Math.random();
 let L=null,parts=[],pi=0,q=null,wrong=0,usedHint=false,hurt=0;
-let tPart=0,tLevel=0,partWrong=0;
+let tPart=0,tLevel=0,partWrong=0,examScore=0,examQs=[];
+let examTimer=null,examEnd=0,examTimeout=false;
+const EXAM_SEC=300;
+function clearExamTimer(){if(examTimer){clearInterval(examTimer);examTimer=null;}}
+function startExamTimer(){
+  clearExamTimer();examEnd=Date.now()+EXAM_SEC*1000;examTimeout=false;
+  examTimer=setInterval(()=>{
+    const left=Math.max(0,Math.round((examEnd-Date.now())/1000));
+    const el=$('clock');
+    if(el){
+      el.textContent=String(Math.floor(left/60))+':'+String(left%60).padStart(2,'0');
+      el.className='clock'+(left<=30?' danger':left<=60?' warn2':'');
+      const bar=$('clockbar');
+      if(bar)bar.style.width=(left/EXAM_SEC*100)+'%';
+    }
+    if(left<=0){clearExamTimer();examTimeout=true;finishExam();}
+  },250);
+}
 const stripTag=t=>String(t).replace(/<[^>]+>/g,'');
 
 function starHtml(n){let s='';for(let i=0;i<3;i++)s+='<span class="st'+(i<n?' on':'')+'">★</span>';return s;}
 
 /* ---------- 地圖 ---------- */
 function renderMap(){
+  clearExamTimer();
   $('screen').className='screen map';
   delete $('screen').dataset.done;
   const pend=TL.pending();
@@ -33,10 +51,14 @@ function renderMap(){
     h+='<div class="zone"><div class="zname" style="--zc:'+z.color+'">'+z.name+'</div><div class="lvs">';
     for(const l of z.levels){
       const i=idx++, open=ST.unlocked(i,ALL), s=ST.star(l.id);
+      const best=l.exam?ST.examBest(l.id):0;
       h+='<button class="lv'+(open?'':' lock')+(l.exam?' exam':'')+'" data-i="'+i+'" '+
          (open?'':'disabled')+' style="--zc:'+z.color+'">'+
-         '<div class="lid">'+l.id+'</div><div class="lname">'+l.name+'</div>'+
-         '<div class="stars">'+(open?starHtml(s):'🔒')+'</div></button>';
+         '<div class="lid">'+l.id+(l.exam?'　<span class="anytime">隨時可挑戰</span>':'')+'</div>'+
+         '<div class="lname">'+l.name+(l.exam?'　限時 5 分鐘 · 5 題全對才得星':'')+'</div>'+
+         '<div class="stars">'+(open?starHtml(s):'🔒')+
+         (l.exam?'<span class="best">'+(best?'最佳 '+best+' / 5':'未挑戰')+'</span>':'')+
+         '</div></button>';
     }
     h+='</div></div>';
   }
@@ -50,9 +72,21 @@ function renderMap(){
 
 /* ---------- 開關卡 ---------- */
 function startLevel(i){
-  L=ALL[i];wrong=0;usedHint=false;hurt=0;q=null;
+  L=ALL[i];wrong=0;usedHint=false;hurt=0;q=null;examQs=[];examScore=0;
+  clearExamTimer();examTimeout=false;
   delete $('screen').dataset.done;
-  if(L.warm){
+  if(L.exam){
+    examScore=0;
+    parts=[];
+    const pool=FAMILIES.slice();
+    for(let n=0;n<5;n++){
+      const fam=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+      const qq=generate(fam,Math.floor(Math.random()*1e9));
+      examQs.push(qq);
+      parts.push(buildExam(qq,rndf,n+1,5));
+    }
+    q=examQs[0];
+  }else if(L.warm){
     parts=[0,1,2].map(()=>({warm:true,...warmup(L.warm,Math.floor(Math.random()*1e9))}));
   }else{
     const fam=L.fam==='MIX'?FAMILIES[Math.floor(Math.random()*FAMILIES.length)]:L.fam;
@@ -60,6 +94,7 @@ function startLevel(i){
     parts=buildParts(q,rndf);
   }
   pi=0;tLevel=Date.now();renderPart();
+  if(L.exam)startExamTimer();
 }
 
 function renderPart(){
@@ -67,11 +102,15 @@ function renderPart(){
   $('screen').className='screen play';
   delete $('screen').dataset.done;
   const total=parts.length;
+  const clock=p.exam?'<div class="clockwrap"><div class="clockbg">'+
+      '<div id="clockbar" class="clockbar"></div></div>'+
+      '<div id="clock" class="clock">5:00</div>'+
+      '<div class="climit">限時 5 分鐘完成 5 題　·　答對 5 題才得星</div></div>':'';
   const bar=p.boss?'<div class="boss"><div class="bosslab">BOSS　'+(q&&q.family?q.family:'')+'　完整題目</div>'+
       '<div class="hp"><div class="hpin" style="width:'+Math.max(0,100-hurt*34)+'%"></div></div></div>':'';
   let h='<div class="topbar"><button id="back" class="back">← 地圖</button>'+
     '<span class="lvtag" style="--zc:'+L.color+'">'+L.id+'　'+L.name+'</span></div>'+
-    bar+
+    clock+bar+
     '<div class="progress">'+parts.map((_,i)=>'<span class="dot'+(i<pi?' done':i===pi?' now':'')+'"></span>').join('')+
     '<span class="pnum">'+(pi+1)+' / '+total+'</span></div>'+
     '<div class="card">'+
@@ -84,11 +123,11 @@ function renderPart(){
     '</div>'+
     '<div id="fb" class="fb"></div>'+
     '<div id="hb"></div>'+
-    '<button id="hint" class="btn ghost">需要提示</button>';
+    (p.exam?'':'<button id="hint" class="btn ghost">需要提示</button>');
   $('screen').innerHTML=h;
   tPart=Date.now();partWrong=0;
-  $('back').onclick=renderMap;
-  $('hint').onclick=showHint;
+  $('back').onclick=()=>{clearExamTimer();renderMap();};
+  if($('hint'))$('hint').onclick=showHint;
   $('screen').querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(+b.dataset.i,b));
 }
 
@@ -115,10 +154,11 @@ function pick(i,btn){
     burst(btn);
     $('fb').className='fb ok';$('fb').innerHTML='✓ 答對了！';
     if(p.boss)hurt=3;
+    if(p.exam)examScore++;
     setTimeout(()=>{
       pi++;
       if(pi>=parts.length)finish();
-      else renderPart();
+      else {if(L.exam)q=examQs[pi];renderPart();}
     },900);
   }else{
     logPick(p,o,false);
@@ -128,6 +168,15 @@ function pick(i,btn){
     wrong++;partWrong++;if(p.boss)hurt=Math.min(2,hurt+1);
     $('fb').className='fb bad';
     $('fb').innerHTML='✗ 再想想。'+(o.why?WHY[o.why]||'':'把答案乘開對照原式。');
+    if(p.exam){
+      $('screen').dataset.done='1';
+      const ok=p.options.find(x=>x.ok);
+      $('fb').innerHTML='✗ 正確答案是 '+ok.text+'。'+(o.why?WHY[o.why]||'':'');
+      $('screen').querySelectorAll('.opt').forEach(b=>{
+        if(p.options[+b.dataset.i].ok)b.classList.add('ok');});
+      setTimeout(()=>{pi++;if(pi>=parts.length)finish();else{q=examQs[pi];renderPart();}},1900);
+      return;
+    }
     if(wrong>=2&&!usedHint)showHint();
   }
 }
@@ -154,6 +203,42 @@ function confetti(n){
     document.body.appendChild(d);setTimeout(()=>d.remove(),3200);
   }
 }
+function finishExam(){
+  clearExamTimer();
+  const full=examScore>=5&&!examTimeout;
+  const s=full?3:0;                       // 限時內全對才給星
+  const used=Math.min(EXAM_SEC,Math.round((Date.now()-tLevel)/1000));
+  const rec=ST.setExamBest(L.id,examScore);
+  if(full)ST.setStar(L.id,s);
+  TL.logSession({level:L.id,
+    levelName:L.name+'（'+examScore+'/5'+(examTimeout?'・逾時':'')+'）',stars:s,
+    wrong:5-examScore,hint:false,sec:used,first:rec});
+  $('screen').className='screen done';
+  if(full)sfx.clear();else sfx.fail();
+  const mm=Math.floor(used/60),ss=String(used%60).padStart(2,'0');
+  $('screen').innerHTML='<div class="clear"><div class="ct">'+
+    (examTimeout?'時間到':'混合考場結算')+'</div>'+
+    '<div class="score">'+examScore+' <small>/ 5</small></div>'+
+    '<div class="cs" id="csrow">'+starHtml(0)+'</div>'+
+    '<div class="cd">用時 '+mm+':'+ss+
+      (examTimeout?'　·　尚有 '+(5-pi)+' 題未作答':'')+'</div>'+
+    '<div class="verdict '+(full?'good':'bad')+'">'+
+      (full?'★★★ 限時內 5 題全對，完美通關':
+        examTimeout?'未能在 5 分鐘內完成，這次不計星':
+        '答錯 '+(5-examScore)+' 題，必須 5 題全對才得星')+'</div>'+
+    '<div class="cd">'+(rec?'★ 個人新紀錄！':'個人最佳 '+ST.examBest(L.id)+' / 5')+'</div>'+
+    '<div class="ans">'+examQs.map((qq,i)=>
+      '<div class="rw">'+(i<pi?'':'<span class="na">未答</span>')+qq.family+'　'+
+      qq.question+' = <b>'+qq.answer.replace(/\^(\d)/g,'<sup>$1</sup>')+'</b></div>').join('')+'</div>'+
+    '<button id="again" class="btn primary">再挑戰一次</button>'+
+    '<button id="tomap" class="btn ghost">回到地圖</button>';
+  const row=$('csrow');
+  for(let i=0;i<s;i++)setTimeout(()=>{row.children[i].classList.add('on','pop');sfx.star(i);},420+i*380);
+  confetti(s);
+  $('again').onclick=()=>startLevel(ALL.indexOf(L));
+  $('tomap').onclick=renderMap;
+}
+
 const ERRNAME={sign:'符號錯',coef:'係數錯',const:'常數項錯',incomplete:'未完全分解'};
 function logPick(p,o,ok){
   TL.logAttempt({level:L.id,levelName:L.name,family:(q&&q.family)||('warm-'+L.warm),
@@ -164,6 +249,7 @@ function logPick(p,o,ok){
 }
 
 function finish(){
+  if(L.exam)return finishExam();
   const s=(wrong===0&&!usedHint)?3:(wrong<=1)?2:1;
   const first=!ST.cleared(L.id);
   ST.setStar(L.id,s);
