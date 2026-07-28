@@ -117,3 +117,9 @@ export function renderPoly(p){
 export function renderPlain(p){
   return renderPoly(p).replace(/<sup>(\d+)<\/sup>/g,'^$1').replace(/−/g,'-');
 }
+
+export function renderTail(p){
+  if(p.isZero())return '';
+  const r=renderPoly(p);
+  return r.startsWith('−') ? ' − '+r.slice(1) : ' + '+r;
+}

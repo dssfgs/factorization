@@ -1,84 +1,122 @@
 import {generate,FAMILIES,FAMILY_NAME} from './generators/index.js';
-import {judge} from './engine/verify.js';
-import {buildHints} from './data/hints.js';
+import {warmup} from './generators/warmup.js';
+import {buildParts} from './engine/steps.js';
+import {ALL,ZONES} from './data/levels.js';
+import * as ST from './state.js';
 
 const $=id=>document.getElementById(id);
-const S={fam:'P1-A',q:null,hints:[],used:0,correct:0,combo:0,hintTotal:0,wrongStreak:0,locked:false};
+const rndf=()=>Math.random();
+let L=null,parts=[],pi=0,q=null,wrong=0,usedHint=false,hurt=0;
 
-const sel=$('famSel');
-FAMILIES.forEach(f=>{const o=document.createElement('option');o.value=f;
-  o.textContent=f+'　'+FAMILY_NAME[f];sel.appendChild(o);});
-sel.onchange=()=>{S.fam=sel.value;newQ();};
+function starHtml(n){let s='';for(let i=0;i<3;i++)s+='<span class="st'+(i<n?' on':'')+'">★</span>';return s;}
 
-const KEYS=['7','8','9','(',')','^2','4','5','6','+','−','^3','1','2','3','x','y','a',
-            '0','h','k','m','n','b'];
-function buildKeypad(){
-  const kp=$('keypad');kp.innerHTML='';
-  KEYS.forEach(k=>{const b=document.createElement('div');b.className='key';
-    b.textContent=k==='^2'?'x²':k==='^3'?'x³':k;
-    b.onmousedown=e=>{e.preventDefault();type(k);};
-    b.ontouchstart=e=>{e.preventDefault();type(k);};
-    kp.appendChild(b);});
-  const clr=document.createElement('div');clr.className='key wide';clr.textContent='清除';
-  clr.onmousedown=e=>{e.preventDefault();$('answer').textContent='';};
-  const del=document.createElement('div');del.className='key wide del';del.textContent='← 刪除';
-  del.onmousedown=e=>{e.preventDefault();const a=$('answer');a.textContent=a.textContent.slice(0,-1);};
-  kp.appendChild(clr);kp.appendChild(del);
-}
-function type(k){
-  const a=$('answer');
-  a.textContent += (k==='^2'?'^2':k==='^3'?'^3':k==='−'?'-':k);
-  a.classList.remove('ok','partial','bad');
+/* ---------- 地圖 ---------- */
+function renderMap(){
+  $('screen').className='screen map';
+  let h='<div class="maphead"><div class="mt">因式分解訓練場</div>'+
+        '<div class="ms">總星數 '+ST.totalStars()+' / 42</div></div>';
+  let idx=0;
+  for(const z of ZONES){
+    h+='<div class="zone"><div class="zname" style="--zc:'+z.color+'">'+z.name+'</div><div class="lvs">';
+    for(const l of z.levels){
+      const i=idx++, open=ST.unlocked(i,ALL), s=ST.star(l.id);
+      h+='<button class="lv'+(open?'':' lock')+(l.exam?' exam':'')+'" data-i="'+i+'" '+
+         (open?'':'disabled')+' style="--zc:'+z.color+'">'+
+         '<div class="lid">'+l.id+'</div><div class="lname">'+l.name+'</div>'+
+         '<div class="stars">'+(open?starHtml(s):'🔒')+'</div></button>';
+    }
+    h+='</div></div>';
+  }
+  $('screen').innerHTML=h;
+  $('screen').querySelectorAll('.lv:not(.lock)').forEach(b=>b.onclick=()=>startLevel(+b.dataset.i));
 }
 
-function newQ(){
-  S.q=generate(S.fam,Math.floor(Math.random()*1e9));
-  S.hints=buildHints(S.q);S.used=0;S.wrongStreak=0;S.locked=false;
-  $('question').innerHTML=S.q.question;
-  $('famTag').textContent=S.fam+'　'+FAMILY_NAME[S.fam];
-  $('seedTag').textContent='seed '+S.q.seed;
-  $('answer').textContent='';$('answer').className='answer';
-  $('feedback').textContent='';$('feedback').className='feedback';
-  $('hintBox').innerHTML='';
-}
-
-function showHint(auto){
-  if(S.used>=3)return;
-  const h=S.hints[S.used++];S.hintTotal++;$('stHint').textContent=S.hintTotal;
-  const d=document.createElement('div');d.className='hint';
-  d.innerHTML='<b>'+(auto?'自動提示・':'')+'第'+h.level+'層　'+h.label+'</b><br>'+h.text;
-  $('hintBox').appendChild(d);
-}
-
-function check(){
-  if(S.locked)return;
-  const r=judge(S.q.expr,$('answer').textContent);
-  const a=$('answer'),f=$('feedback');
-  a.className='answer';f.className='feedback';
-  if(r.status==='correct'){
-    a.classList.add('ok');f.classList.add('ok');
-    f.textContent='✓ '+r.message;
-    S.correct++;S.combo++;S.locked=true;
-    $('stCorrect').textContent=S.correct;$('stCombo').textContent=S.combo;
-    setTimeout(newQ,1400);
-  }else if(r.status==='partial'){
-    a.classList.add('partial');f.classList.add('partial');
-    f.textContent='◐ 部分正確（未完全分解）：'+r.message+'　可以直接在上面修改。';
-  }else if(r.status==='error'){
-    a.classList.add('bad');f.classList.add('bad');
-    f.textContent='⚠ '+r.message;
+/* ---------- 開關卡 ---------- */
+function startLevel(i){
+  L=ALL[i];wrong=0;usedHint=false;hurt=0;
+  if(L.warm){
+    parts=[0,1,2].map(()=>({warm:true,...warmup(L.warm,Math.floor(Math.random()*1e9))}));
   }else{
-    a.classList.add('bad');f.classList.add('bad');
-    f.textContent='✗ 錯誤類型：'+r.error+'。'+r.message;
-    S.combo=Math.max(0,S.combo-1);$('stCombo').textContent=S.combo;
-    S.wrongStreak++;
-    if(S.wrongStreak===2&&S.used===0)showHint(true);
+    const fam=L.fam==='MIX'?FAMILIES[Math.floor(Math.random()*FAMILIES.length)]:L.fam;
+    q=generate(fam,Math.floor(Math.random()*1e9));
+    parts=buildParts(q,rndf);
+  }
+  pi=0;renderPart();
+}
+
+function renderPart(){
+  const p=parts[pi];
+  $('screen').className='screen play';
+  const total=parts.length;
+  const bar=p.boss?'<div class="boss"><div class="bosslab">BOSS　'+(q&&q.family?q.family:'')+'　完整題目</div>'+
+      '<div class="hp"><div class="hpin" style="width:'+Math.max(0,100-hurt*34)+'%"></div></div></div>':'';
+  let h='<div class="topbar"><button id="back" class="back">← 地圖</button>'+
+    '<span class="lvtag" style="--zc:'+L.color+'">'+L.id+'　'+L.name+'</span></div>'+
+    bar+
+    '<div class="progress">'+parts.map((_,i)=>'<span class="dot'+(i<pi?' done':i===pi?' now':'')+'"></span>').join('')+
+    '<span class="pnum">'+(pi+1)+' / '+total+'</span></div>'+
+    '<div class="card">'+
+      (p.warm?'':'<div class="ptag">'+p.tag+'</div>')+
+      '<div class="prompt">'+p.prompt+'</div>'+
+      '<div class="body">'+p.body+'</div>'+
+    '</div>'+
+    '<div class="opts">'+p.options.map((o,i)=>
+      '<button class="opt" data-i="'+i+'"><span class="ol">'+'ABCD'[i]+'</span><span class="ot">'+o.text+'</span></button>').join('')+
+    '</div>'+
+    '<div id="fb" class="fb"></div>'+
+    '<div id="hb"></div>'+
+    '<button id="hint" class="btn ghost">需要提示</button>';
+  $('screen').innerHTML=h;
+  $('back').onclick=renderMap;
+  $('hint').onclick=showHint;
+  $('screen').querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(+b.dataset.i,b));
+}
+
+function showHint(){
+  if(usedHint)return;usedHint=true;
+  $('hb').innerHTML='<div class="hint"><b>提示</b><br>'+parts[pi].hint+'</div>';
+  $('hint').style.display='none';
+}
+
+const WHY={sign:'注意括號內的<b>正負號</b>，乘開後中間項會相反。',
+  coef:'<b>係數</b>算錯了，把兩個括號乘開檢查一次。',
+  const:'<b>常數項</b>的符號不對。',
+  incomplete:'這個答案<b>還沒有完全分解</b>，括號內還可以再分。'};
+
+function pick(i,btn){
+  const p=parts[pi],o=p.options[i];
+  if($('screen').dataset.done)return;
+  if(o.ok){
+    $('screen').dataset.done='1';
+    btn.classList.add('ok');
+    $('fb').className='fb ok';$('fb').innerHTML='✓ 答對了！';
+    if(p.boss)hurt=3;
+    setTimeout(()=>{
+      pi++;
+      if(pi>=parts.length)finish();
+      else renderPart();
+    },900);
+  }else{
+    btn.classList.add('bad');btn.disabled=true;
+    wrong++;if(p.boss)hurt=Math.min(2,hurt+1);
+    $('fb').className='fb bad';
+    $('fb').innerHTML='✗ 再想想。'+(o.why?WHY[o.why]||'':'把答案乘開對照原式。');
+    if(wrong>=2&&!usedHint)showHint();
   }
 }
 
-$('btnCheck').onclick=check;
-$('btnHint').onclick=()=>showHint(false);
-$('btnNext').onclick=newQ;
-document.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check();}});
+function finish(){
+  const s=(wrong===0&&!usedHint)?3:(wrong<=1)?2:1;
+  ST.setStar(L.id,s);
+  $('screen').className='screen done';
+  $('screen').innerHTML='<div class="clear"><div class="ct">關卡完成</div>'+
+    '<div class="cs">'+starHtml(s)+'</div>'+
+    '<div class="cd">答錯 '+wrong+' 次'+(usedHint?'，用了提示':'')+'</div>'+
+    (q?'<div class="ans">完整答案<br><b>'+q.question+' = '+q.answer.replace(/\^(\d)/g,'<sup>$1</sup>')+'</b></div>':'')+
+    '<button id="again" class="btn ghost">再玩一次</button>'+
+    '<button id="tomap" class="btn primary">回到地圖</button></div>';
+  $('again').onclick=()=>startLevel(ALL.indexOf(L));
+  $('tomap').onclick=renderMap;
+}
 
-buildKeypad();sel.value=S.fam;newQ();
+renderMap();
