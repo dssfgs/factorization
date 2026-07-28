@@ -13,6 +13,7 @@ function starHtml(n){let s='';for(let i=0;i<3;i++)s+='<span class="st'+(i<n?' on
 /* ---------- 地圖 ---------- */
 function renderMap(){
   $('screen').className='screen map';
+  delete $('screen').dataset.done;
   let h='<div class="maphead"><div class="mt">因式分解訓練場</div>'+
         '<div class="ms">總星數 '+ST.totalStars()+' / 42</div></div>';
   let idx=0;
@@ -33,7 +34,8 @@ function renderMap(){
 
 /* ---------- 開關卡 ---------- */
 function startLevel(i){
-  L=ALL[i];wrong=0;usedHint=false;hurt=0;
+  L=ALL[i];wrong=0;usedHint=false;hurt=0;q=null;
+  delete $('screen').dataset.done;
   if(L.warm){
     parts=[0,1,2].map(()=>({warm:true,...warmup(L.warm,Math.floor(Math.random()*1e9))}));
   }else{
@@ -47,6 +49,7 @@ function startLevel(i){
 function renderPart(){
   const p=parts[pi];
   $('screen').className='screen play';
+  delete $('screen').dataset.done;
   const total=parts.length;
   const bar=p.boss?'<div class="boss"><div class="bosslab">BOSS　'+(q&&q.family?q.family:'')+'　完整題目</div>'+
       '<div class="hp"><div class="hpin" style="width:'+Math.max(0,100-hurt*34)+'%"></div></div></div>':'';

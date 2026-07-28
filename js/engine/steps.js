@@ -1,5 +1,5 @@
 // engine/steps.js — 將一道 DSE 難題拆成 part (a)(b)(c)，全部以 MC 或點選作答
-import {Poly,renderPoly,renderPlain,mono,key} from './poly.js';
+import {Poly,renderPoly,renderPlain,mono,key,divExact} from './poly.js';
 const N=Poly.num,V=Poly.v;
 
 export const METHODS=[
@@ -36,9 +36,17 @@ function uniqPush(list,item,seen){
 }
 
 // 產生完整答案的 4 選 1
+function prod(fs){return fs.reduce((a,b)=>a.mul(b),N(1));}
 function fullOptions(fs,rnd){
   const correct=showAll(fs), seen=new Set([correct]);
+  const target=prod(fs);
   const opts=[{text:correct,ok:true}];
+  const tryPush=(c,why)=>{
+    if(opts.length>=4)return false;
+    const p=prod(c);
+    if(p.eq(target))return false;              // 誘答不可等價於正解
+    return uniqPush(opts,{text:showAll(c),ok:false,why},seen);
+  };
   const modes=['sign','coef','const'];
   for(const m of modes){
     for(let i=fs.length-1;i>=0;i--){
@@ -46,33 +54,41 @@ function fullOptions(fs,rnd){
       const c=fs.slice(); const p=perturb(fs[i],m);
       if(!p||p.isZero())continue;
       c[i]=p;
-      uniqPush(opts,{text:showAll(c),ok:false,why:m},seen);
+      tryPush(c,m);
     }
   }
   // 未完全分解型誘答：把最後兩個括號乘起來
   if(opts.length<4&&fs.length>=2){
     const c=fs.slice(0,fs.length-2).concat([fs[fs.length-2].mul(fs[fs.length-1])]);
-    uniqPush(opts,{text:showAll(c),ok:false,why:'incomplete'},seen);
+    if(showAll(c)!==correct)uniqPush(opts,{text:showAll(c),ok:false,why:'incomplete'},seen);
   }
-  let g=1;
-  while(opts.length<4){
-    const c=fs.slice(); c[0]=c[0].add(N(g)); g++;
-    if(!uniqPush(opts,{text:showAll(c),ok:false,why:'coef'},seen)&&g>6)break;
+  for(let g=1;opts.length<4&&g<=12;g++){
+    const c=fs.slice(); c[0]=c[0].add(N(g)); tryPush(c,'coef');
+    const c2=fs.slice(); c2[c2.length-1]=c2[c2.length-1].sub(N(g)); tryPush(c2,'const');
   }
   return shuffle(opts,rnd);
 }
 
+// 誘答必須「真的不是原式的因式」（含差負號的情形）
+function notAFactor(expr,p){
+  if(p.isZero()||p.isConst())return false;
+  if(divExact(expr,p)!==null)return false;
+  if(divExact(expr,p.neg())!==null)return false;
+  return true;
+}
+
 // 單一因式的 4 選 1
-function factorOptions(f,rnd){
+function factorOptions(f,expr,rnd){
   const correct=show(f),seen=new Set([correct]);
   const opts=[{text:correct,ok:true}];
-  for(const m of ['sign','const','coef']){
-    if(opts.length>=4)break;
-    const p=perturb(f,m);
-    if(p&&!p.isZero())uniqPush(opts,{text:show(p),ok:false,why:m},seen);
-  }
-  let g=1;
-  while(opts.length<4){const p=f.add(N(g));g++;if(!uniqPush(opts,{text:show(p),ok:false},seen)&&g>6)break;}
+  const push=(p,why)=>{
+    if(opts.length>=4||!p||!notAFactor(expr,p))return;
+    uniqPush(opts,{text:show(p),ok:false,why},seen);
+  };
+  for(const m of ['sign','const','coef'])push(perturb(f,m),m);
+  for(let g=1;opts.length<4&&g<=12;g++){push(f.add(N(g)),'coef');push(f.sub(N(g)),'const');}
+  const vs=f.vars();
+  for(let g=1;opts.length<4&&g<=6&&vs.length;g++)push(f.add(V(vs[0]).mul(N(g))),'coef');
   return shuffle(opts,rnd);
 }
 
@@ -98,24 +114,25 @@ export function buildParts(q,rnd){
     hint:q.steps[0]||'先觀察各項有沒有公因式'
   });
 
-  const target=fs.length>=2?fs[0]:fs[0];
+  const target=fs.find(f=>f.terms()>1)||fs[0];
   parts.push({
     tag:'(b)',
     kind:'mc',
     prompt:'下面哪一個<b>是</b>它的因式？',
     body:q.question,
-    options:factorOptions(target,rnd),
+    options:factorOptions(target,q.expr,rnd),
     hint:q.steps[1]||'把答案乘開，看能不能還原成原式'
   });
 
   if(fs.length>=3){
-    const rest=fs.slice(1).reduce((a,b)=>a.mul(b),N(1));
+    const head=fs[0], tail=fs.slice(1);
+    const rest=tail.reduce((a,b)=>a.mul(b),N(1));
     parts.push({
       tag:'(c)',
       kind:'mc',
-      prompt:'已經抽出 '+show(fs[0])+'，剩下的 '+show(rest)+' 還可以再分成？',
-      body:show(fs[0])+show(rest),
-      options:fullOptions(fs.slice(1),rnd),
+      prompt:'已經抽出 '+show(head)+'，剩下的 '+show(rest)+' 還可以再分成？',
+      body:show(head)+show(rest),
+      options:fullOptions(tail,rnd),
       hint:'看看剩下的括號是不是平方差，或者可以十字相乘'
     });
   }

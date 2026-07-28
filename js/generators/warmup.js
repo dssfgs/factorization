@@ -1,9 +1,10 @@
 // generators/warmup.js — 熱身關：一步到位的極簡題（全部點選作答）
-import {Poly,renderPoly,renderPlain} from '../engine/poly.js';
+import {Poly,renderPoly,renderPlain,content,monGCD} from '../engine/poly.js';
 import {mulberry} from './index.js';
 const N=Poly.num,V=Poly.v;
 const PAIRS=[['x','y'],['h','k'],['m','n'],['a','b'],['r','s'],['c','d']];
 const show=f=>(f.terms()===1?renderPoly(f):'('+renderPoly(f)+')');
+function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b){const t=a%b;a=b;b=t;}return a;}
 function shuffle(a,rnd){for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 
 export function warmup(kind,seed){
@@ -13,7 +14,10 @@ export function warmup(kind,seed){
 
   if(kind==='hcf'){
     const c=int(2,6),n=int(1,2);
-    const inner=V(x).mul(N(int(1,4))).add(V(y).mul(N(int(1,4))));
+    let p,qq,inner;
+    do{ p=int(1,4); qq=int(1,4);
+        inner=V(x).mul(N(p)).add(V(y).mul(N(qq)));
+    }while(gcd(p,qq)!==1);            // 括號內不可再有公因數，否則提出的不是真正 HCF
     const g=N(c).mul(V(x).pow(n));
     const expr=g.mul(inner);
     const wrong=[N(c),V(x).pow(n),N(c).mul(V(x).pow(n+1))].map(show);
@@ -29,10 +33,15 @@ export function warmup(kind,seed){
     const A=V(x).mul(N(p)),B=N(k);
     const expr=A.pow(2).sub(B.pow(2));
     const right=show(A.sub(B))+show(A.add(B));
-    const opts=shuffle([{text:right,ok:true},
-      {text:show(A.sub(B))+show(A.sub(B)),ok:false},
-      {text:show(A.add(B))+show(A.add(B)),ok:false},
-      {text:show(A.pow(2).sub(B.pow(2))),ok:false}],rnd);
+    const Bp=N(k+1);
+    const cand=[
+      show(A.sub(B))+show(A.sub(B)),          // 兩個都減
+      show(A.add(B))+show(A.add(B)),          // 兩個都加
+      show(A.sub(Bp))+show(A.add(Bp)),        // 開錯平方根
+      show(A.sub(B))+show(A.add(Bp))];
+    const seen=new Set([right]),picked=[];
+    for(const t of cand){if(picked.length>=3)break;if(!seen.has(t)){seen.add(t);picked.push(t);}}
+    const opts=shuffle([{text:right,ok:true}].concat(picked.map(t=>({text:t,ok:false}))),rnd);
     return {prompt:'用平方差公式分解',body:renderPoly(expr),options:opts,
             hint:'a²−b² = (a−b)(a+b)，兩個括號一減一加'};
   }
