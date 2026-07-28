@@ -70,3 +70,19 @@ sup{font-size:.62em;vertical-align:super}
 .cd{font-size:13px;color:var(--muted);margin-bottom:14px}
 .ans{background:#f6f8fc;border-radius:10px;padding:12px;font-size:16px;line-height:1.7;margin-bottom:16px}
 @media(max-width:360px){.body{font-size:21px}.ot{font-size:17px}}
+
+.maphead{position:relative}
+.cfgbtn{position:absolute;top:14px;right:14px;background:rgba(255,255,255,.18);color:#fff;
+ border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:6px 11px;font:inherit;
+ font-size:13px;cursor:pointer}
+.pend{margin-top:9px;font-size:12px;background:rgba(245,133,42,.25);padding:6px 9px;border-radius:7px}
+.warn{background:#fff6ec;border-left:3px solid var(--orange);padding:10px 12px;
+ border-radius:0 9px 9px 0;font-size:13px;line-height:1.6;margin-bottom:14px}
+.warn b{color:var(--orange);cursor:pointer;text-decoration:underline}
+.fl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.fi{width:100%;border:2px solid var(--line);border-radius:9px;padding:12px;font:inherit;
+ font-size:16px;outline:none}
+.fi:focus{border-color:var(--navy2)}
+.ck{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:12px}
+.ck input{width:19px;height:19px}
+.cstat{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.6}

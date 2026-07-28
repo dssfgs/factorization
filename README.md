@@ -83,3 +83,13 @@ python3 -m http.server 8000
 - 十字相乘熱身：3x²−3 的正解寫成 (x+1)(3x−3)，括號內有公因數 3。
   改為強制每個括號的係數與常數項互質。
 - 誘答選項同樣套用互質檢核，避免干擾項本身是壞數學。
+
+## v0.4.0 — M3 成績回傳
+- `apps-script/Code.gs`：Google Apps Script 後端，自動建立 attempts / sessions 兩張表，
+  用 LockService 防止併發寫入衝突。
+- `js/telemetry.js`：作答紀錄收集、localStorage 離線佇列、批次上傳（每 8 筆或每關結束觸發）。
+- 遊戲內「設定」頁：學生代號、班別、回傳網址、測試連線、立即上傳、可關閉回傳。
+- **CORS 關鍵**：前端以 `Content-Type: text/plain` 送出。Apps Script 不支援 OPTIONS
+  預檢請求，用 application/json 會被瀏覽器直接擋掉。
+- 離線作答不遺失：資料存 localStorage，恢復連線或下次開啟時自動補送。
+- `tests/m3.test.mjs`：18836 項，驗證 CORS 設定、佇列機制、15 個欄位完整且不含 HTML 標籤。

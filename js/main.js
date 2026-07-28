@@ -3,10 +3,13 @@ import {warmup} from './generators/warmup.js';
 import {buildParts} from './engine/steps.js';
 import {ALL,ZONES} from './data/levels.js';
 import * as ST from './state.js';
+import * as TL from './telemetry.js';
 
 const $=id=>document.getElementById(id);
 const rndf=()=>Math.random();
 let L=null,parts=[],pi=0,q=null,wrong=0,usedHint=false,hurt=0;
+let tPart=0,tLevel=0,partWrong=0;
+const stripTag=t=>String(t).replace(/<[^>]+>/g,'');
 
 function starHtml(n){let s='';for(let i=0;i<3;i++)s+='<span class="st'+(i<n?' on':'')+'">★</span>';return s;}
 
@@ -14,8 +17,15 @@ function starHtml(n){let s='';for(let i=0;i<3;i++)s+='<span class="st'+(i<n?' on
 function renderMap(){
   $('screen').className='screen map';
   delete $('screen').dataset.done;
+  const pend=TL.pending();
   let h='<div class="maphead"><div class="mt">因式分解訓練場</div>'+
-        '<div class="ms">總星數 '+ST.totalStars()+' / 42</div></div>';
+        '<div class="ms">總星數 '+ST.totalStars()+' / 42'+
+        (TL.configured()?'　·　'+TL.cfg.student:'')+'</div>'+
+        '<button id="cfgbtn" class="cfgbtn">設定</button>'+
+        (pend?'<div class="pend">尚有 '+pend+' 筆紀錄未上傳，連線後會自動送出</div>':'')+
+        '</div>'+
+        (TL.configured()?'':'<div class="warn">尚未設定學生代號，成績不會回傳給老師。'+
+          '<b id="cfglink">按此設定</b></div>');
   let idx=0;
   for(const z of ZONES){
     h+='<div class="zone"><div class="zname" style="--zc:'+z.color+'">'+z.name+'</div><div class="lvs">';
@@ -30,6 +40,9 @@ function renderMap(){
   }
   $('screen').innerHTML=h;
   $('screen').querySelectorAll('.lv:not(.lock)').forEach(b=>b.onclick=()=>startLevel(+b.dataset.i));
+  const cb=$('cfgbtn');if(cb)cb.onclick=renderCfg;
+  const cl=$('cfglink');if(cl)cl.onclick=renderCfg;
+  if(pend)TL.flush().then(r=>{if(r&&r.ok)renderMap();});
 }
 
 /* ---------- 開關卡 ---------- */
@@ -43,7 +56,7 @@ function startLevel(i){
     q=generate(fam,Math.floor(Math.random()*1e9));
     parts=buildParts(q,rndf);
   }
-  pi=0;renderPart();
+  pi=0;tLevel=Date.now();renderPart();
 }
 
 function renderPart(){
@@ -70,6 +83,7 @@ function renderPart(){
     '<div id="hb"></div>'+
     '<button id="hint" class="btn ghost">需要提示</button>';
   $('screen').innerHTML=h;
+  tPart=Date.now();partWrong=0;
   $('back').onclick=renderMap;
   $('hint').onclick=showHint;
   $('screen').querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(+b.dataset.i,b));
@@ -91,6 +105,7 @@ function pick(i,btn){
   if($('screen').dataset.done)return;
   if(o.ok){
     $('screen').dataset.done='1';
+    logPick(p,o,true);
     btn.classList.add('ok');
     $('fb').className='fb ok';$('fb').innerHTML='✓ 答對了！';
     if(p.boss)hurt=3;
@@ -100,17 +115,30 @@ function pick(i,btn){
       else renderPart();
     },900);
   }else{
+    logPick(p,o,false);
     btn.classList.add('bad');btn.disabled=true;
-    wrong++;if(p.boss)hurt=Math.min(2,hurt+1);
+    wrong++;partWrong++;if(p.boss)hurt=Math.min(2,hurt+1);
     $('fb').className='fb bad';
     $('fb').innerHTML='✗ 再想想。'+(o.why?WHY[o.why]||'':'把答案乘開對照原式。');
     if(wrong>=2&&!usedHint)showHint();
   }
 }
 
+const ERRNAME={sign:'符號錯',coef:'係數錯',const:'常數項錯',incomplete:'未完全分解'};
+function logPick(p,o,ok){
+  TL.logAttempt({level:L.id,levelName:L.name,family:(q&&q.family)||('warm-'+L.warm),
+    part:p.tag||(p.warm?'熱身':'—'),question:stripTag(p.body),
+    chosen:stripTag(o.text),correct:stripTag(p.options.find(x=>x.ok).text),
+    ok:ok,errType:ok?'':(ERRNAME[o.why]||'其他'),hint:usedHint,
+    sec:Math.round((Date.now()-tPart)/1000)});
+}
+
 function finish(){
   const s=(wrong===0&&!usedHint)?3:(wrong<=1)?2:1;
+  const first=!ST.cleared(L.id);
   ST.setStar(L.id,s);
+  TL.logSession({level:L.id,levelName:L.name,stars:s,wrong:wrong,hint:usedHint,
+    sec:Math.round((Date.now()-tLevel)/1000),first:first});
   $('screen').className='screen done';
   $('screen').innerHTML='<div class="clear"><div class="ct">關卡完成</div>'+
     '<div class="cs">'+starHtml(s)+'</div>'+
@@ -120,6 +148,39 @@ function finish(){
     '<button id="tomap" class="btn primary">回到地圖</button></div>';
   $('again').onclick=()=>startLevel(ALL.indexOf(L));
   $('tomap').onclick=renderMap;
+}
+
+function renderCfg(){
+  $('screen').className='screen cfg';
+  delete $('screen').dataset.done;
+  $('screen').innerHTML=
+    '<div class="topbar"><button id="back" class="back">← 地圖</button>'+
+    '<span class="lvtag" style="--zc:#12305c">設定</span></div>'+
+    '<div class="card"><div class="prompt">學生資料</div>'+
+    '<label class="fl">學生代號（老師指定，例如 3A01）</label>'+
+    '<input id="fStu" class="fi" value="'+(TL.cfg.student||'')+'" autocapitalize="characters">'+
+    '<label class="fl">班別</label>'+
+    '<input id="fCls" class="fi" value="'+(TL.cfg.klass||'')+'">'+
+    '</div>'+
+    '<div class="card"><div class="prompt">成績回傳</div>'+
+    '<label class="fl">老師提供的回傳網址（/exec 結尾）</label>'+
+    '<input id="fUrl" class="fi" value="'+(TL.cfg.url||'')+'" placeholder="https://script.google.com/macros/s/.../exec">'+
+    '<label class="ck"><input type="checkbox" id="fOn"'+(TL.cfg.on?' checked':'')+'> 允許回傳作答紀錄</label>'+
+    '<div id="cstat" class="cstat">待傳筆數 '+TL.pending()+'</div>'+
+    '<button id="btest" class="btn ghost">測試連線</button>'+
+    '<button id="bsend" class="btn ghost">立即上傳</button>'+
+    '</div>'+
+    '<button id="bsave" class="btn primary">儲存</button>';
+  $('back').onclick=renderMap;
+  const read=()=>{TL.cfg.student=$('fStu').value.trim();TL.cfg.klass=$('fCls').value.trim();
+    TL.cfg.url=$('fUrl').value.trim();TL.cfg.on=$('fOn').checked;TL.saveCfg();};
+  $('bsave').onclick=()=>{read();renderMap();};
+  $('btest').onclick=async()=>{read();$('cstat').textContent='測試中…';
+    const r=await TL.testConn();
+    $('cstat').textContent=r.ok?'✓ 連線成功，老師會收到你的紀錄':'✗ 失敗：'+r.error;};
+  $('bsend').onclick=async()=>{read();$('cstat').textContent='上傳中…';
+    const r=await TL.flush();
+    $('cstat').textContent=r.ok?('✓ 已上傳 '+r.n+' 筆'):(r.skip?'沒有待傳資料':'✗ '+r.error);};
 }
 
 const b=document.getElementById('boot');if(b)b.remove();
