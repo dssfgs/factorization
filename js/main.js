@@ -122,4 +122,5 @@ function finish(){
   $('tomap').onclick=renderMap;
 }
 
+const b=document.getElementById('boot');if(b)b.remove();
 renderMap();

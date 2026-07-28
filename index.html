@@ -4,8 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>因式分解訓練場</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="./css/style.css">
 </head>
-<body><div id="screen" class="screen"></div>
-<script type="module" src="js/main.js"></script></body>
+<body>
+<div id="screen" class="screen"><div id="boot" style="padding:20px;font-size:15px;color:#6b7688">載入中…</div></div>
+<noscript><div style="padding:20px">請開啟 JavaScript。</div></noscript>
+<script>
+window.addEventListener('error',function(e){
+  var s=document.getElementById('screen');
+  if(s)s.innerHTML='<div style="padding:20px;font-family:system-ui;line-height:1.7">'+
+    '<h3 style="color:#d13a3a">載入失敗</h3><p style="font-size:14px">'+
+    (e.message||'')+'<br><small>'+(e.filename||'')+' 第 '+(e.lineno||'?')+' 行</small></p>'+
+    '<p style="font-size:13px;color:#6b7688">若顯示 404 或 MIME 錯誤，代表 js 資料夾沒有和 index.html 放在同一層。</p></div>';
+},true);
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
 </html>
