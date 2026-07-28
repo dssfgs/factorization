@@ -4,6 +4,7 @@ import {buildParts,buildExam} from './engine/steps.js';
 import {ALL,ZONES} from './data/levels.js';
 import * as ST from './state.js';
 import * as TL from './telemetry.js';
+const BUILD='v8.1';
 import {sfx,isOn as sndOn,toggle as sndToggle,unlock as sndUnlock} from './audio.js';
 
 const $=id=>document.getElementById(id);
@@ -39,13 +40,18 @@ function renderMap(){
   const pend=TL.pending();
   let h='<div class="maphead"><div class="mt">因式分解訓練場</div>'+
         '<div class="ms">總星數 '+ST.totalStars()+' / 42'+
-        (TL.configured()?'　·　'+TL.cfg.student:'')+'</div>'+
+        (TL.configured()?'　·　'+TL.cfg.student:'')+'　·　'+BUILD+'</div>'+
         '<button id="sndbtn" class="cfgbtn snd">'+(sndOn()?'♪':'♪̸')+'</button>'+
         '<button id="cfgbtn" class="cfgbtn">設定</button>'+
         (pend?'<div class="pend">尚有 '+pend+' 筆紀錄未上傳，連線後會自動送出</div>':'')+
         '</div>'+
         (TL.configured()?'':'<div class="warn">目前是試玩模式，進度不會回傳給老師。'+
           '<b id="cfglink">填入學生代號</b></div>');
+  const ei=ALL.findIndex(l=>l.exam);
+  if(ei>=0)h+='<button id="jumpexam" class="examjump">'+
+    '<span class="ejt">⚡ 直接挑戰混合考場</span>'+
+    '<span class="ejs">限時 5 分鐘 · 5 題全對才得星　·　'+
+    (ST.examBest(ALL[ei].id)?'個人最佳 '+ST.examBest(ALL[ei].id)+' / 5':'尚未挑戰')+'</span></button>';
   let idx=0;
   for(const z of ZONES){
     h+='<div class="zone"><div class="zname" style="--zc:'+z.color+'">'+z.name+'</div><div class="lvs">';
@@ -64,6 +70,7 @@ function renderMap(){
   }
   $('screen').innerHTML=h;
   $('screen').querySelectorAll('.lv:not(.lock)').forEach(b=>b.onclick=()=>startLevel(+b.dataset.i));
+  const je=$('jumpexam');if(je)je.onclick=()=>{sfx.tap();startLevel(ei);};
   const cb=$('cfgbtn');if(cb)cb.onclick=renderCfg;
   const sb=$('sndbtn');if(sb)sb.onclick=()=>{sndToggle();sb.textContent=sndOn()?'♪':'♪̸';};
   const cl=$('cfglink');if(cl)cl.onclick=renderWelcome;

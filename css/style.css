@@ -169,3 +169,11 @@ sup{font-size:.62em;vertical-align:super}
 .verdict.bad{background:#fdf3f3;color:var(--bad)}
 .na{background:var(--bad);color:#fff;font-size:10px;padding:1px 5px;border-radius:5px;
  margin-right:6px;font-family:system-ui}
+
+.examjump{display:block;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;
+ background:linear-gradient(135deg,#6b4fb8,#8f6fd8);color:#fff;border-radius:14px;
+ padding:14px 16px;margin:0 0 16px;box-shadow:0 4px 0 rgba(58,38,110,.35)}
+.examjump:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(58,38,110,.35)}
+.ejt{display:block;font-size:16px;font-weight:700}
+.ejs{display:block;font-size:11px;opacity:.85;margin-top:3px}
+.zone:last-child .lv.exam{border-color:#6b4fb8}

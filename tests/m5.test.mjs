@@ -34,6 +34,13 @@ T('倒數會清除避免洩漏',/clearInterval\(examTimer\)/.test(mn));
 // 考場題目本身數學正確
 const exam=ALL.find(l=>l.exam);
 T('地圖有考場關',!!exam);
+T('有快捷入口',mn.includes('jumpexam'));
+T('快捷鍵可直接開場',/startLevel\(ei\)/.test(mn));
+T('顯示版本號',mn.includes('BUILD'));
+const ih=readFileSync('index.html','utf8');
+T('內嵌 favicon 消除 404',ih.includes("rel=\"icon\""));
+T('主程式帶版本參數',/main\.js\?v/.test(ih));
+T('樣式帶版本參數',/style\.css\?v/.test(ih));
 for(let round=0;round<400;round++){
   const pool=FAMILIES.slice(),qs=[],ps=[];
   for(let n=0;n<5;n++){

@@ -38,3 +38,24 @@
 python3 -m http.server 8000
 ```
 再開 http://localhost:8000
+
+
+---
+
+# 混合考場沒出現？（v8.1 已處理）
+
+## 最常見原因：瀏覽器載入了舊版快取
+GitHub Pages 會把 js 檔案快取一段時間，改了程式但畫面還是舊的。
+
+**確認方法**：地圖右上角現在會顯示版本號。若不是 `v8.1`，你看到的就是舊版。
+
+**解決方法**（任一）
+- 手機：關掉分頁重開，或用無痕視窗
+- 電腦：Ctrl+Shift+R（Mac 是 Cmd+Shift+R）強制重新載入
+- 確認 GitHub 上的 `js/main.js` 檔案內容真的含有 `jumpexam` 字樣
+
+v8.1 已在 index.html 為 js/css 加上版本參數，之後改版會自動避開快取。
+
+## 主控台這兩個訊息可以忽略
+- `feature_collector.js ... deprecated parameters`：來自瀏覽器擴充功能，與遊戲無關
+- `favicon.ico 404`：v8.1 已內嵌圖示，不會再出現
