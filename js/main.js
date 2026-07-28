@@ -24,8 +24,8 @@ function renderMap(){
         '<button id="cfgbtn" class="cfgbtn">設定</button>'+
         (pend?'<div class="pend">尚有 '+pend+' 筆紀錄未上傳，連線後會自動送出</div>':'')+
         '</div>'+
-        (TL.configured()?'':'<div class="warn">尚未設定學生代號，成績不會回傳給老師。'+
-          '<b id="cfglink">按此設定</b></div>');
+        (TL.configured()?'':'<div class="warn">目前是試玩模式，進度不會回傳給老師。'+
+          '<b id="cfglink">填入學生代號</b></div>');
   let idx=0;
   for(const z of ZONES){
     h+='<div class="zone"><div class="zname" style="--zc:'+z.color+'">'+z.name+'</div><div class="lvs">';
@@ -41,7 +41,7 @@ function renderMap(){
   $('screen').innerHTML=h;
   $('screen').querySelectorAll('.lv:not(.lock)').forEach(b=>b.onclick=()=>startLevel(+b.dataset.i));
   const cb=$('cfgbtn');if(cb)cb.onclick=renderCfg;
-  const cl=$('cfglink');if(cl)cl.onclick=renderCfg;
+  const cl=$('cfglink');if(cl)cl.onclick=renderWelcome;
   if(pend)TL.flush().then(r=>{if(r&&r.ok)renderMap();});
 }
 
@@ -150,6 +150,29 @@ function finish(){
   $('tomap').onclick=renderMap;
 }
 
+function renderWelcome(){
+  $('screen').className='screen cfg';
+  delete $('screen').dataset.done;
+  $('screen').innerHTML=
+    '<div class="hero"><div class="ht">因式分解訓練場</div>'+
+    '<div class="hs">中三　因式分解闖關</div></div>'+
+    '<div class="card"><div class="prompt">輸入你的學生代號就可以開始</div>'+
+    '<input id="wStu" class="fi big" placeholder="3A01" autocapitalize="characters" '+
+    'autocomplete="off" inputmode="text">'+
+    '<div class="fh">老師會用這個代號查看你的進度。填錯的話，之後在設定裡可以改。</div></div>'+
+    '<button id="wgo" class="btn primary">開始闖關</button>'+
+    '<button id="wskip" class="btn ghost">先試玩，暫不記錄</button>';
+  const go=()=>{
+    const v=$('wStu').value.trim().toUpperCase();
+    if(!v){$('wStu').focus();return;}
+    TL.cfg.student=v;TL.cfg.klass=TL.guessClass(v);TL.saveCfg();renderMap();
+  };
+  $('wgo').onclick=go;
+  $('wStu').onkeydown=e=>{if(e.key==='Enter')go();};
+  $('wskip').onclick=()=>{TL.cfg.on=false;TL.saveCfg();renderMap();};
+  setTimeout(()=>$('wStu').focus(),200);
+}
+
 function renderCfg(){
   $('screen').className='screen cfg';
   delete $('screen').dataset.done;
@@ -159,12 +182,14 @@ function renderCfg(){
     '<div class="card"><div class="prompt">學生資料</div>'+
     '<label class="fl">學生代號（老師指定，例如 3A01）</label>'+
     '<input id="fStu" class="fi" value="'+(TL.cfg.student||'')+'" autocapitalize="characters">'+
-    '<label class="fl">班別</label>'+
+    '<label class="fl">班別（留空會自動從代號判斷）</label>'+
     '<input id="fCls" class="fi" value="'+(TL.cfg.klass||'')+'">'+
     '</div>'+
     '<div class="card"><div class="prompt">成績回傳</div>'+
-    '<label class="fl">老師提供的回傳網址（/exec 結尾）</label>'+
-    '<input id="fUrl" class="fi" value="'+(TL.cfg.url||'')+'" placeholder="https://script.google.com/macros/s/.../exec">'+
+    (TL.locked
+      ? '<div class="fh">回傳網址已由老師設定好，你不需要填寫。</div>'
+      : '<label class="fl">回傳網址（/exec 結尾）</label>'+
+        '<input id="fUrl" class="fi" value="'+(TL.cfg.url||'')+'">')+
     '<label class="ck"><input type="checkbox" id="fOn"'+(TL.cfg.on?' checked':'')+'> 允許回傳作答紀錄</label>'+
     '<div id="cstat" class="cstat">待傳筆數 '+TL.pending()+'</div>'+
     '<button id="btest" class="btn ghost">測試連線</button>'+
@@ -172,8 +197,10 @@ function renderCfg(){
     '</div>'+
     '<button id="bsave" class="btn primary">儲存</button>';
   $('back').onclick=renderMap;
-  const read=()=>{TL.cfg.student=$('fStu').value.trim();TL.cfg.klass=$('fCls').value.trim();
-    TL.cfg.url=$('fUrl').value.trim();TL.cfg.on=$('fOn').checked;TL.saveCfg();};
+  const read=()=>{TL.cfg.student=$('fStu').value.trim().toUpperCase();
+    TL.cfg.klass=$('fCls').value.trim()||TL.guessClass(TL.cfg.student);
+    if($('fUrl'))TL.cfg.url=$('fUrl').value.trim();
+    TL.cfg.on=$('fOn').checked;TL.saveCfg();};
   $('bsave').onclick=()=>{read();renderMap();};
   $('btest').onclick=async()=>{read();$('cstat').textContent='測試中…';
     const r=await TL.testConn();
@@ -184,4 +211,4 @@ function renderCfg(){
 }
 
 const b=document.getElementById('boot');if(b)b.remove();
-renderMap();
+if(!TL.cfg.student&&TL.cfg.on!==false)renderWelcome();else renderMap();

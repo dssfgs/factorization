@@ -8,8 +8,19 @@ import {readFileSync} from 'fs';
 let pass=0,fail=0;
 const T=(n,c,e='')=>{if(c)pass++;else{fail++;console.log('FAIL',n,e);}};
 
+// 0) 網址內建，學生零設定
+const conf=readFileSync('js/config.js','utf8');
+const main=readFileSync('js/main.js','utf8');
+T('內建 /exec 網址',/\/exec'/.test(conf),conf.slice(0,200));
+T('預設鎖定網址',/LOCK_ENDPOINT\s*=\s*true/.test(conf));
+T('有歡迎頁只問代號',main.includes('renderWelcome'));
+T('可略過記錄試玩',main.includes('wskip'));
+
 // 1) 前端必須用 text/plain（Apps Script 不支援 CORS 預檢）
 const tel=readFileSync('js/telemetry.js','utf8');
+T('從 config 讀網址',tel.includes("from './config.js'"));
+T('班別可自動推導',tel.includes('guessClass'));
+T('無代號不上傳',tel.includes('!cfg.student'));
 T('用 text/plain 避開預檢',tel.includes("text/plain;charset=utf-8"));
 T('未使用 application/json 送出',!tel.includes("'Content-Type':'application/json'"));
 T('有離線佇列',tel.includes('localStorage')&&tel.includes('queue'));
